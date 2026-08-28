@@ -22,7 +22,7 @@ python agent.py
 - Agente conversacional que analisa processos de negócio em linguagem natural
 - Tools customizadas: busca em base de conhecimento, geracao de documentacao, analise de SLA
 - Memoria persistente de conversas via SQLite
-- RAG simples para consultar processos ja documentados
+- Busca por palavra-chave para consultar processos ja documentados
 - Output estruturado em JSON e Markdown
 - Pronto para integrar com APIs internas via REST
 
@@ -60,7 +60,7 @@ Salva resultado em SQLite + exporta .md
 langchain-agent-processos/
 ├── agent.py                  <- Agente principal (ReAct + tools)
 ├── tools/
-│   ├── knowledge_base.py     <- Busca RAG em processos documentados
+│   ├── knowledge_base.py     <- Busca por palavra-chave em processos documentados
 │   ├── bottleneck_analyzer.py <- Identifica gargalos e ineficiencias
 │   ├── doc_generator.py      <- Gera documentacao tecnica automatica
 │   └── roi_estimator.py      <- Calcula ROI de automacao
@@ -161,7 +161,7 @@ python agent.py
 - Conversational agent that analyzes business processes in natural language
 - Custom tools: knowledge base search, documentation generation, SLA analysis
 - Persistent conversation memory via SQLite
-- Simple RAG to query already documented processes
+- Keyword search to query already documented processes
 - Structured output in JSON and Markdown
 - Ready to integrate with internal APIs via REST
 
@@ -199,7 +199,7 @@ Saves result to SQLite + exports .md
 langchain-agent-processos/
 ├── agent.py                  <- Main agent (ReAct + tools)
 ├── tools/
-│   ├── knowledge_base.py     <- RAG search over documented processes
+│   ├── knowledge_base.py     <- Keyword search over documented processes
 │   ├── bottleneck_analyzer.py <- Identifies bottlenecks and inefficiencies
 │   ├── doc_generator.py      <- Generates automatic technical documentation
 │   └── roi_estimator.py      <- Calculates automation ROI
