@@ -1,11 +1,21 @@
 """Gera documentacao tecnica de processo em Markdown."""
 
+import hashlib
 import json
 import os
+import re
 from datetime import date
 
 
 OUTPUT_DIR = "./output"
+
+
+def _file_name(processo: str) -> str:
+    """Nome de arquivo seguro. Se a limpeza ou o corte mudou o nome, um codigo do original evita colisao."""
+    slug = re.sub(r"[\W_]+", "_", processo.lower())[:30].strip("_") or "processo"
+    if slug.replace("_", " ") != processo.lower():
+        slug += "_" + hashlib.sha256(processo.encode("utf-8")).hexdigest()[:8]
+    return slug
 
 
 def generate_documentation(input_json: str) -> str:
@@ -44,7 +54,7 @@ def generate_documentation(input_json: str) -> str:
 """
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    filename = f"{OUTPUT_DIR}/{processo[:30].replace(' ', '_').lower()}_{hoje}.md"
+    filename = f"{OUTPUT_DIR}/{_file_name(processo)}_{hoje}.md"
     with open(filename, "w", encoding="utf-8") as f:
         f.write(doc)
 

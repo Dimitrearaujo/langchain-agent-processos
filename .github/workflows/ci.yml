@@ -18,6 +18,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
       - name: Syntax check — todos os arquivos .py
         run: |
           python -m py_compile agent.py
@@ -27,6 +30,9 @@ jobs:
           python -m py_compile tools/roi_estimator.py
           python -m py_compile memory/conversation.py
           echo "Syntax check OK"
+
+      - name: Test — Agente com modelo falso (sem chave de API)
+        run: python -m pytest -q
 
       - name: Test — BottleneckAnalyzer
         run: |

@@ -1,16 +1,18 @@
 """
 LangChain Agent — Automacao Inteligente de Processos
-Agente ReAct com tools customizadas para analise de processos corporativos.
+Agente com tools customizadas para analise de processos corporativos.
 """
 
 import os
 from dotenv import load_dotenv
-from langchain.agents import AgentExecutor, create_react_agent
-from langchain.prompts import PromptTemplate
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
 from langchain_anthropic import ChatAnthropic
+from langchain_core.tools import Tool
 from langchain_openai import ChatOpenAI
-from langchain.tools import Tool
-from langchain.memory import ConversationBufferMemory
+from langgraph.checkpoint.memory import InMemorySaver
+
+load_dotenv()  # antes dos imports locais: eles leem DB_PATH ao carregar
 
 from tools.knowledge_base import search_knowledge_base
 from tools.bottleneck_analyzer import analyze_bottlenecks
@@ -18,31 +20,9 @@ from tools.doc_generator import generate_documentation
 from tools.roi_estimator import estimate_automation_roi
 from memory.conversation import ConversationStore
 
-load_dotenv()
-
 SYSTEM_PROMPT = """Voce e um especialista em analise e automacao de processos corporativos.
 Seu papel e entender o processo descrito pelo usuario, identificar gargalos,
-sugerir automacoes e gerar documentacao tecnica.
-
-Voce tem acesso as seguintes ferramentas:
-{tools}
-
-Use o formato:
-Pensamento: o que preciso fazer
-Acao: nome_da_ferramenta
-Entrada da Acao: input para a ferramenta
-Observacao: resultado da ferramenta
-... (repita conforme necessario)
-Pensamento: Tenho a resposta final
-Resposta Final: resposta completa para o usuario
-
-Nomes das ferramentas disponiveis: {tool_names}
-
-Historico da conversa:
-{chat_history}
-
-Pergunta do usuario: {input}
-{agent_scratchpad}"""
+sugerir automacoes e gerar documentacao tecnica."""
 
 
 def get_llm():
@@ -77,33 +57,35 @@ def build_tools():
             name="generate_documentation",
             func=generate_documentation,
             description="Gera documentacao tecnica estruturada de um processo em Markdown. "
-                        "Input: JSON com campos 'processo', 'gargalos' e 'sugestoes'.",
+                        "Input: JSON com 'processo' (nome curto), 'gargalos' (lista de textos) "
+                        "e 'sugestoes' (lista de textos).",
         ),
         Tool(
             name="estimate_automation_roi",
             func=estimate_automation_roi,
             description="Estima o ROI de automatizar um processo. "
-                        "Input: JSON com 'horas_por_dia', 'custo_hora' e 'reducao_percentual'.",
+                        "Input: JSON com 'horas_por_dia', 'custo_hora', 'reducao_percentual' "
+                        "e 'custo_implementacao' (em reais; sem ele, assume 5000).",
         ),
     ]
 
 
-def run_agent():
-    llm = get_llm()
-    tools = build_tools()
-    memory = ConversationBufferMemory(memory_key="chat_history", return_messages=False)
-    store = ConversationStore()
-
-    prompt = PromptTemplate.from_template(SYSTEM_PROMPT)
-    agent = create_react_agent(llm, tools, prompt)
-    executor = AgentExecutor(
-        agent=agent,
-        tools=tools,
-        memory=memory,
-        verbose=os.getenv("VERBOSE", "true").lower() == "true",
-        max_iterations=int(os.getenv("MAX_ITERATIONS", 10)),
-        handle_parsing_errors=True,
+def build_agent(llm):
+    return create_agent(
+        llm,
+        tools=build_tools(),
+        system_prompt=SYSTEM_PROMPT,
+        middleware=[ModelCallLimitMiddleware(run_limit=int(os.getenv("MAX_ITERATIONS", 10)))],
+        checkpointer=InMemorySaver(),
     )
+
+
+def run_agent():
+    agent = build_agent(get_llm())
+    store = ConversationStore()
+    verbose = os.getenv("VERBOSE", "true").lower() == "true"
+    config = {"configurable": {"thread_id": "sessao"}}
+    seen = 0
 
     print("\n=== LangChain Agent — Analise de Processos ===")
     print("Digite 'sair' para encerrar.\n")
@@ -116,8 +98,14 @@ def run_agent():
         if not user_input:
             continue
 
-        result = executor.invoke({"input": user_input})
-        output = result.get("output", "")
+        messages = agent.invoke({"messages": [("user", user_input)]}, config)["messages"]
+        if verbose:
+            for message in messages[seen:]:
+                for call in getattr(message, "tool_calls", []):
+                    print(f"[ferramenta] {call['name']}: {call['args']}")
+        seen = len(messages)
+
+        output = messages[-1].text
         store.save(user_input, output)
         print(f"\nAgente: {output}\n")
 
