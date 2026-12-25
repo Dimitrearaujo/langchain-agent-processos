@@ -12,13 +12,13 @@ from langchain_core.tools import Tool
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 
+load_dotenv()  # antes dos imports locais: eles leem DB_PATH ao carregar
+
 from tools.knowledge_base import search_knowledge_base
 from tools.bottleneck_analyzer import analyze_bottlenecks
 from tools.doc_generator import generate_documentation
 from tools.roi_estimator import estimate_automation_roi
 from memory.conversation import ConversationStore
-
-load_dotenv()
 
 SYSTEM_PROMPT = """Voce e um especialista em analise e automacao de processos corporativos.
 Seu papel e entender o processo descrito pelo usuario, identificar gargalos,
