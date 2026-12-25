@@ -57,13 +57,15 @@ def build_tools():
             name="generate_documentation",
             func=generate_documentation,
             description="Gera documentacao tecnica estruturada de um processo em Markdown. "
-                        "Input: JSON com campos 'processo', 'gargalos' e 'sugestoes'.",
+                        "Input: JSON com 'processo' (nome curto), 'gargalos' (lista de textos) "
+                        "e 'sugestoes' (lista de textos).",
         ),
         Tool(
             name="estimate_automation_roi",
             func=estimate_automation_roi,
             description="Estima o ROI de automatizar um processo. "
-                        "Input: JSON com 'horas_por_dia', 'custo_hora' e 'reducao_percentual'.",
+                        "Input: JSON com 'horas_por_dia', 'custo_hora', 'reducao_percentual' "
+                        "e 'custo_implementacao' (em reais; sem ele, assume 5000).",
         ),
     ]
 
