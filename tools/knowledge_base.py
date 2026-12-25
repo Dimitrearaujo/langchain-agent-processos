@@ -1,4 +1,4 @@
-"""Busca RAG em processos documentados (SQLite + similaridade de texto)."""
+"""Busca por palavra-chave em processos documentados (SQLite)."""
 
 import sqlite3
 import os
