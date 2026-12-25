@@ -1,11 +1,11 @@
-# LangChain Agent — Automação Inteligente de Processos
+# LangChain Agent: Automação Inteligente de Processos
 
 [![CI](https://github.com/Dimitrearaujo/langchain-agent-processos/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimitrearaujo/langchain-agent-processos/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.12-blue)
-![LangChain](https://img.shields.io/badge/LangChain-0.2%2B-green)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![LangChain](https://img.shields.io/badge/LangChain-1.x-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-Um **agente de IA para análise e automação de processos corporativos** usando LangChain + Python. Integra LLMs (Claude/GPT-4o) com ferramentas customizadas para identificar gargalos, sugerir melhorias e gerar documentação automaticamente.
+Um **agente de IA para análise de processos corporativos**, feito com LangChain e Python. Você descreve o processo no terminal, em português, e o modelo decide quais ferramentas chamar para apontar gargalos, calcular o ROI da automação e gerar a documentação.
 
 ## Quick Start
 
@@ -17,92 +17,108 @@ cp .env.example .env  # configure sua API key
 python agent.py
 ```
 
-## O que você vai ter
+## O que ele faz
 
-- Agente conversacional que analisa processos de negócio em linguagem natural
-- Tools customizadas: busca em base de conhecimento, geracao de documentacao, analise de SLA
-- Memoria persistente de conversas via SQLite
-- Busca por palavra-chave para consultar processos ja documentados
-- Output estruturado em JSON e Markdown
-- Pronto para integrar com APIs internas via REST
+- Conversa no terminal e lembra do que foi dito durante a sessão
+- Usa quatro ferramentas próprias: análise de gargalos, cálculo de ROI, geração de documentação em Markdown e busca por palavra-chave em processos já cadastrados
+- Mostra no terminal cada ferramenta chamada e o que foi enviado a ela
+- Grava cada pergunta e resposta em SQLite
+- Para sozinho no limite de chamadas ao modelo por pergunta (`MAX_ITERATIONS`)
+
+## Limites
+
+- A memória dura uma sessão. As conversas ficam gravadas no SQLite, mas o agente não as lê de volta quando reabre.
+- A base de processos começa vazia e o agente não escreve nela. Para cadastrar, chame `save_process()` de `tools/knowledge_base.py`.
+- Os gargalos vêm de regras de palavras em português. Uma descrição em inglês não aciona as regras.
+- O ROI considera 22 dias úteis por mês e, se você não informar o custo de implementação, assume R$ 5.000.
+- As conversas de teste foram feitas com Claude. O caminho da OpenAI está no código, mas ainda não foi testado em conversa.
 
 ## Arquitetura
 
 ### Stack
 
-- **LangChain** — orquestracao do agente e chains
-- **OpenAI / Anthropic Claude** — LLM base (configuravel via .env)
-- **SQLite** — memoria persistente e base de conhecimento local
-- **FastAPI** — endpoint REST opcional para integrar com outros sistemas
-- **Python 3.10+** — runtime principal
+- **LangChain 1.x**: agente com `create_agent` e chamada de ferramenta nativa do modelo
+- **Anthropic Claude ou OpenAI**: modelo configurável no `.env`
+- **SQLite**: registro das conversas e base de processos
+- **Python 3.11+**
 
 ### Fluxo
 
 ```
-Usuario descreve o processo
+Usuário descreve o processo
         |
-Agente analisa com LLM (LangChain ReAct)
+O modelo decide qual ferramenta chamar
         |
-Tools executadas conforme necessario:
-  - search_knowledge_base()   <- busca processos similares
-  - analyze_bottlenecks()     <- identifica gargalos
-  - generate_documentation()  <- gera doc tecnica
-  - estimate_automation_roi() <- calcula ROI estimado
+Ferramentas executadas conforme necessário:
+  - search_knowledge_base()    busca processos parecidos
+  - analyze_bottlenecks()      identifica gargalos
+  - generate_documentation()   gera o .md em output/
+  - estimate_automation_roi()  calcula o ROI
         |
-Resposta estruturada + sugestoes de automacao
+O modelo lê os resultados e responde
         |
-Salva resultado em SQLite + exporta .md
+Pergunta e resposta gravadas em SQLite
 ```
 
 ## Estrutura
 
 ```
 langchain-agent-processos/
-├── agent.py                  <- Agente principal (ReAct + tools)
+├── agent.py                   # agente e conversa no terminal
 ├── tools/
-│   ├── knowledge_base.py     <- Busca por palavra-chave em processos documentados
-│   ├── bottleneck_analyzer.py <- Identifica gargalos e ineficiencias
-│   ├── doc_generator.py      <- Gera documentacao tecnica automatica
-│   └── roi_estimator.py      <- Calcula ROI de automacao
+│   ├── knowledge_base.py      # busca por palavra-chave (SQLite)
+│   ├── bottleneck_analyzer.py # regras que identificam gargalos
+│   ├── doc_generator.py       # documentação em Markdown
+│   └── roi_estimator.py       # cálculo de ROI
 ├── memory/
-│   ├── conversation.py       <- Historico de conversas (SQLite)
-│   └── process_store.py      <- Base de processos analisados
-├── api/
-│   └── server.py             <- FastAPI endpoint (opcional)
-├── data/
-│   └── sample_processes/     <- Exemplos de processos para testar
-├── .env.example              <- Template de configuracao
+│   └── conversation.py        # registro das conversas (SQLite)
+├── tests/
+│   └── test_agent.py          # agente com modelo falso, sem chave
+├── .github/workflows/ci.yml
+├── .env.example
 ├── requirements.txt
 └── README.md
 ```
 
-## Exemplo de Uso
+As pastas `data/` (banco) e `output/` (documentação) são criadas quando o agente roda.
 
-Voce descreve o processo:
-> "Nosso processo de onboarding de clientes leva 3 dias e envolve 5 departamentos. O maior gargalo e a aprovacao de credito que leva 24h."
+## Exemplo de uso
 
-O agente responde:
+Saída real, com `MODEL_NAME=claude-haiku-4-5`. Só as linhas `[ferramenta]` foram cortadas, onde aparece `[...]`.
+
 ```
-Analise concluida para: Onboarding de Clientes
+Voce: Processo de compras manual, por email, 4 horas por dia a R$ 80 a hora. Automatizar reduz 70% e a implementacao custa R$ 20000. Qual o payback e o ROI em 12 meses? Responda curto.
+[ferramenta] estimate_automation_roi: {'__arg1': '{"horas_por_dia": 4, "custo_hora": 80, "reducao_percentual": 70, "custo_implementacao": 20000}'}
 
-Gargalos identificados:
-  1. Aprovacao de credito manual (24h) — potencial de automacao: ALTO
-  2. Notificacoes entre departamentos (manual) — automacao via webhook
-  3. Preenchimento de cadastro duplicado — unificar formulario
+Agente: **Resultado:**
+- **Payback:** 4,1 meses
+- **ROI em 12 meses:** 196%
+- **Economia anual:** R$ 59.136
 
-Sugestao de automacao:
-  - Regras de credito automaticas para perfis de baixo risco (70% dos casos)
-  - n8n workflow para notificacoes automaticas entre departamentos
-  - Formulario unico com pre-preenchimento via API
+**Conclusão:** Altamente viável. A implementação se paga em pouco mais de 4 meses e gera retorno de quase 3x o investimento no primeiro ano. Recomenda-se implementar.
 
-ROI estimado:
-  - Reducao de 24h -> 4h no processo
-  - Economia: ~R$12.000/mes em horas operacionais
+Voce: Agora gere a documentacao desse processo com os gargalos e sugestoes.
+[ferramenta] analyze_bottlenecks: {'__arg1': 'Processo de compras manual por email: recebimento de requisições, busca de fornecedores, troca de  [...]
+[ferramenta] generate_documentation: {'__arg1': '{"processo": "Compras Manual por Email", "gargalos": ["Tempo elevado - 4 horas/dia gastas em at [...]
 
-Documentacao gerada em: output/onboarding_analise_2026-06-22.md
+Agente: **Documentação gerada com sucesso!**
+
+A documentação estruturada em Markdown foi criada com:
+
+**Gargalos identificados:**
+1. **Tempo elevado** - 4h/dia em atividades manuais repetitivas
+2. **Processo manual** - Requisições sem padronização via email
+3. **Ferramenta legada** - Email como sistema de gestão
+
+**Sugestões de melhoria:**
+1. Automatizar etapas em paralelo (múltiplas requisições simultâneas)
+2. Implementar workflow com n8n/RPA (extração automática de dados)
+3. Integração via API REST (conexão com fornecedores e ERP)
+
+O arquivo está pronto em `./output/compras_manual_por_email_2026-12-25.md`
 ```
 
-## Configuracao
+## Configuração
 
 ```env
 # .env.example
@@ -111,40 +127,42 @@ ANTHROPIC_API_KEY=sk-ant-...
 OPENAI_API_KEY=sk-...
 MODEL_NAME=claude-sonnet-4-6    # ou gpt-4o
 DB_PATH=./data/memory.db
-MAX_ITERATIONS=10
-VERBOSE=true
+MAX_ITERATIONS=10               # chamadas ao modelo por pergunta
+VERBOSE=true                    # mostra as ferramentas chamadas
 ```
 
-## Casos de Uso
+## Testes
 
-- Analise de processos de RH, financeiro, TI e operacoes
-- Geracao automatica de documentacao tecnica (BPMN textual)
-- Identificacao de oportunidades de automacao com ROI estimado
-- Base de conhecimento conversacional para times de processo
+```bash
+pip install pytest
+python -m pytest
+```
+
+O teste monta o agente com um modelo falso, executa as ferramentas e confere a resposta e a conversa gravada. Não precisa de chave de API e roda no CI a cada push na branch principal.
 
 ## Requisitos
 
-- Python 3.10+
-- API key da Anthropic (Claude) ou OpenAI
-- 50MB de espaco em disco
+- Python 3.11+
+- API key da Anthropic (Claude) ou da OpenAI
+- Cerca de 150 MB de disco para as dependências
 
-## Licenca
+## Licença
 
-MIT — use livremente em producao.
+MIT
 
 ---
 
 <details>
 <summary>🇺🇸 English</summary>
 
-# LangChain Agent — Intelligent Process Automation
+# LangChain Agent: Intelligent Process Automation
 
 [![CI](https://github.com/Dimitrearaujo/langchain-agent-processos/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimitrearaujo/langchain-agent-processos/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.12-blue)
-![LangChain](https://img.shields.io/badge/LangChain-0.2%2B-green)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![LangChain](https://img.shields.io/badge/LangChain-1.x-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-An **AI agent for analyzing and automating corporate processes** using LangChain + Python. Integrates LLMs (Claude/GPT-4o) with custom tools to identify bottlenecks, suggest improvements and generate documentation automatically.
+An **AI agent for analyzing corporate processes**, built with LangChain and Python. You describe the process in the terminal, in Portuguese, and the model decides which tools to call to find bottlenecks, calculate the automation ROI and generate the documentation.
 
 ## Quick Start
 
@@ -156,89 +174,105 @@ cp .env.example .env  # configure your API key
 python agent.py
 ```
 
-## What you get
+## What it does
 
-- Conversational agent that analyzes business processes in natural language
-- Custom tools: knowledge base search, documentation generation, SLA analysis
-- Persistent conversation memory via SQLite
-- Keyword search to query already documented processes
-- Structured output in JSON and Markdown
-- Ready to integrate with internal APIs via REST
+- Chats in the terminal and remembers what was said during the session
+- Uses four custom tools: bottleneck analysis, ROI calculation, Markdown documentation and keyword search over registered processes
+- Prints every tool call and the input sent to it
+- Saves each question and answer to SQLite
+- Stops by itself at the limit of model calls per question (`MAX_ITERATIONS`)
+
+## Limits
+
+- Memory lasts one session. Conversations are saved to SQLite, but the agent does not read them back when it restarts.
+- The process base starts empty and the agent does not write to it. To add a process, call `save_process()` from `tools/knowledge_base.py`.
+- Bottlenecks come from Portuguese keyword rules. A description in English does not trigger them.
+- ROI assumes 22 working days per month and, if you do not give an implementation cost, R$ 5,000.
+- Test conversations ran on Claude. The OpenAI path is in the code but has not been tested in a conversation yet.
 
 ## Architecture
 
 ### Stack
 
-- **LangChain** — agent orchestration and chains
-- **OpenAI / Anthropic Claude** — base LLM (configurable via .env)
-- **SQLite** — persistent memory and local knowledge base
-- **FastAPI** — optional REST endpoint to integrate with other systems
-- **Python 3.10+** — main runtime
+- **LangChain 1.x**: agent built with `create_agent` and the model's native tool calling
+- **Anthropic Claude or OpenAI**: model set in `.env`
+- **SQLite**: conversation log and process base
+- **Python 3.11+**
 
 ### Flow
 
 ```
 User describes the process
         |
-Agent analyzes with LLM (LangChain ReAct)
+The model decides which tool to call
         |
 Tools executed as needed:
-  - search_knowledge_base()   <- finds similar processes
-  - analyze_bottlenecks()     <- identifies bottlenecks
-  - generate_documentation()  <- generates technical docs
-  - estimate_automation_roi() <- calculates estimated ROI
+  - search_knowledge_base()    finds similar processes
+  - analyze_bottlenecks()      identifies bottlenecks
+  - generate_documentation()   writes the .md to output/
+  - estimate_automation_roi()  calculates the ROI
         |
-Structured response + automation suggestions
+The model reads the results and answers
         |
-Saves result to SQLite + exports .md
+Question and answer saved to SQLite
 ```
 
 ## Structure
 
 ```
 langchain-agent-processos/
-├── agent.py                  <- Main agent (ReAct + tools)
+├── agent.py                   # agent and terminal chat
 ├── tools/
-│   ├── knowledge_base.py     <- Keyword search over documented processes
-│   ├── bottleneck_analyzer.py <- Identifies bottlenecks and inefficiencies
-│   ├── doc_generator.py      <- Generates automatic technical documentation
-│   └── roi_estimator.py      <- Calculates automation ROI
+│   ├── knowledge_base.py      # keyword search (SQLite)
+│   ├── bottleneck_analyzer.py # rules that identify bottlenecks
+│   ├── doc_generator.py       # Markdown documentation
+│   └── roi_estimator.py       # ROI calculation
 ├── memory/
-│   ├── conversation.py       <- Conversation history (SQLite)
-│   └── process_store.py      <- Store of analyzed processes
-├── api/
-│   └── server.py             <- FastAPI endpoint (optional)
-├── data/
-│   └── sample_processes/     <- Sample processes for testing
-├── .env.example              <- Configuration template
+│   └── conversation.py        # conversation log (SQLite)
+├── tests/
+│   └── test_agent.py          # agent with a fake model, no key
+├── .github/workflows/ci.yml
+├── .env.example
 ├── requirements.txt
 └── README.md
 ```
 
-## Usage Example
+The `data/` (database) and `output/` (documentation) folders are created when the agent runs.
 
-You describe the process:
-> "Our client onboarding process takes 3 days and involves 5 departments. The biggest bottleneck is credit approval, which takes 24h."
+## Usage example
 
-The agent responds:
+Real output, in Portuguese, with `MODEL_NAME=claude-haiku-4-5`. Only the `[ferramenta]` (tool) lines were cut, where `[...]` appears.
+
 ```
-Analysis completed for: Client Onboarding
+Voce: Processo de compras manual, por email, 4 horas por dia a R$ 80 a hora. Automatizar reduz 70% e a implementacao custa R$ 20000. Qual o payback e o ROI em 12 meses? Responda curto.
+[ferramenta] estimate_automation_roi: {'__arg1': '{"horas_por_dia": 4, "custo_hora": 80, "reducao_percentual": 70, "custo_implementacao": 20000}'}
 
-Bottlenecks identified:
-  1. Manual credit approval (24h) — automation potential: HIGH
-  2. Notifications between departments (manual) — automate via webhook
-  3. Duplicate registration form filling — unify the form
+Agente: **Resultado:**
+- **Payback:** 4,1 meses
+- **ROI em 12 meses:** 196%
+- **Economia anual:** R$ 59.136
 
-Automation suggestions:
-  - Automatic credit rules for low-risk profiles (70% of cases)
-  - n8n workflow for automatic notifications between departments
-  - Single form with pre-filled data via API
+**Conclusão:** Altamente viável. A implementação se paga em pouco mais de 4 meses e gera retorno de quase 3x o investimento no primeiro ano. Recomenda-se implementar.
 
-Estimated ROI:
-  - Reduction from 24h -> 4h in the process
-  - Savings: ~$2,400/month in operational hours
+Voce: Agora gere a documentacao desse processo com os gargalos e sugestoes.
+[ferramenta] analyze_bottlenecks: {'__arg1': 'Processo de compras manual por email: recebimento de requisições, busca de fornecedores, troca de  [...]
+[ferramenta] generate_documentation: {'__arg1': '{"processo": "Compras Manual por Email", "gargalos": ["Tempo elevado - 4 horas/dia gastas em at [...]
 
-Documentation generated at: output/onboarding_analysis_2026-06-22.md
+Agente: **Documentação gerada com sucesso!**
+
+A documentação estruturada em Markdown foi criada com:
+
+**Gargalos identificados:**
+1. **Tempo elevado** - 4h/dia em atividades manuais repetitivas
+2. **Processo manual** - Requisições sem padronização via email
+3. **Ferramenta legada** - Email como sistema de gestão
+
+**Sugestões de melhoria:**
+1. Automatizar etapas em paralelo (múltiplas requisições simultâneas)
+2. Implementar workflow com n8n/RPA (extração automática de dados)
+3. Integração via API REST (conexão com fornecedores e ERP)
+
+O arquivo está pronto em `./output/compras_manual_por_email_2026-12-25.md`
 ```
 
 ## Configuration
@@ -250,30 +284,32 @@ ANTHROPIC_API_KEY=sk-ant-...
 OPENAI_API_KEY=sk-...
 MODEL_NAME=claude-sonnet-4-6    # or gpt-4o
 DB_PATH=./data/memory.db
-MAX_ITERATIONS=10
-VERBOSE=true
+MAX_ITERATIONS=10               # model calls per question
+VERBOSE=true                    # prints the tool calls
 ```
 
-## Use Cases
+## Tests
 
-- Analysis of HR, finance, IT and operations processes
-- Automatic generation of technical documentation (textual BPMN)
-- Identification of automation opportunities with estimated ROI
-- Conversational knowledge base for process teams
+```bash
+pip install pytest
+python -m pytest
+```
+
+The test builds the agent with a fake model, runs the tools and checks the answer and the saved conversation. It needs no API key and runs in CI on every push to the main branch.
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Anthropic (Claude) or OpenAI API key
-- 50MB of disk space
+- About 150 MB of disk for the dependencies
 
 ## License
 
-MIT — use freely in production.
+MIT
 
 </details>
 
 ---
 
-**Feito por [Dimitre Araujo](https://github.com/Dimitrearaujo) — CD Tech**
-Junho 2026 | v1.0
+**Feito por [Dimitre Araujo](https://github.com/Dimitrearaujo), CD Tech**
+Junho de 2026, atualizado em dezembro de 2026 para o LangChain 1.x
